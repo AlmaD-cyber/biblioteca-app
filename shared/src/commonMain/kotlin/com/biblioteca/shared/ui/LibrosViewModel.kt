@@ -5,13 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.biblioteca.shared.data.LibroRepository
+import com.biblioteca.shared.data.ApiException
+import com.biblioteca.shared.data.BibliotecaApi
+import com.biblioteca.shared.data.Servicios
 import com.biblioteca.shared.model.Libro
 import kotlinx.coroutines.launch
 
-/** Guarda el estado de la UI y llama al repositorio. Sobrevive a rotaciones. */
+/** Estado del catálogo de libros. Sobrevive a rotaciones de pantalla. */
 class LibrosViewModel(
-    private val repo: LibroRepository = LibroRepository()
+    private val api: BibliotecaApi = Servicios.api
 ) : ViewModel() {
 
     var libros by mutableStateOf<List<Libro>>(emptyList())
@@ -21,16 +23,14 @@ class LibrosViewModel(
     var error by mutableStateOf<String?>(null)
         private set
 
-    init { cargar() }
-
     fun cargar() {
         viewModelScope.launch {
             cargando = true
             error = null
             try {
-                libros = repo.obtenerLibros()
-            } catch (e: Exception) {
-                error = "No se pudo conectar al servidor"
+                libros = api.obtenerLibros()
+            } catch (e: ApiException) {
+                error = e.message
             }
             cargando = false
         }
@@ -39,10 +39,10 @@ class LibrosViewModel(
     fun guardar(libro: Libro) {
         viewModelScope.launch {
             try {
-                if (libro.id == null) repo.crear(libro) else repo.actualizar(libro)
+                if (libro.id == null) api.crear(libro) else api.actualizar(libro)
                 cargar()
-            } catch (e: Exception) {
-                error = "No se pudo guardar el libro"
+            } catch (e: ApiException) {
+                error = e.message
             }
         }
     }
@@ -50,11 +50,17 @@ class LibrosViewModel(
     fun eliminar(id: Int) {
         viewModelScope.launch {
             try {
-                repo.eliminar(id)
+                api.eliminar(id)
                 cargar()
-            } catch (e: Exception) {
-                error = "No se pudo eliminar el libro"
+            } catch (e: ApiException) {
+                error = e.message
             }
         }
+    }
+
+    /** Se llama al cerrar sesión para no dejar datos del usuario anterior. */
+    fun limpiar() {
+        libros = emptyList()
+        error = null
     }
 }
